@@ -1,0 +1,11 @@
+[package]
+name = "ai_knowledge"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ollama-rs = "0.3.3"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.148"
+thiserror = "2.0.17"
+tokio = { version = "1.48.0", features = ["macros", "rt", "rt-multi-thread", "sync"] }
