@@ -4,7 +4,6 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use json_fix::fix_json_syntax;
 use ollama_rs::{Ollama, generation::completion::request::GenerationRequest};
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +25,7 @@ pub enum Event {
 }
 
 #[derive(Deserialize, Clone, Debug)]
-#[serde(tag = "type")]
+#[serde(tag = "type", content = "data")]
 pub enum OutputEvent {
     COMMAND(Commands),
     THOUGHT(Thought),
@@ -51,8 +50,6 @@ pub struct AppState {
 impl AppState {
     fn init() -> Self {
         let client = Ollama::new("http://localhost".to_string(), 11435);
-        // let model = "Llama3.2:3B".to_string();
-        // let model = "Gemma:7B".to_string();
         let model = "Llama3.1:8B".to_string();
         Self { client, model }
     }
@@ -109,13 +106,9 @@ fn sanitize_json(input: &str) -> String {
 
     for c in input.chars() {
         match c {
-            // Allowed whitespace in JSON text
             '\n' | '\r' | '\t' => out.push(c),
 
-            // Disallow other control characters
-            c if c.is_control() => {
-                // drop it
-            }
+            c if c.is_control() => {}
 
             _ => out.push(c),
         }
@@ -125,7 +118,7 @@ fn sanitize_json(input: &str) -> String {
 }
 
 fn clean_output(output: String) -> String {
-    let mut output = output;
+    let mut output = sanitize_json(&output);
     if let Some(clean) = output.strip_prefix("```json") {
         output = clean.to_string();
     }
@@ -138,33 +131,6 @@ fn clean_output(output: String) -> String {
     output
 }
 
-// fn handle_message(message: GenericMessage) -> String {
-//     match message {
-//         ::Request(_) => "Internal error, message received".to_string(),
-//         GenericMessage::Answer(answer) => handle_command(answer.function),
-//         GenericMessage::Error(error) => {
-//             eprintln!("Error: {error}");
-//             format!("Error: {}", error)
-//         }
-//     }
-// }
-
-// fn handle_command(command: Command) -> String {
-//     match command {
-//         Command::SAVE(save_command) => {}
-//         Command::LOAD(load_command) => {
-//             let client = redis::Client::open("redis://127.0.0.1/").unwrap();
-//             let mut con = client.get_connection().unwrap();
-//             // let value: String = con.get(load_command.name).unwrap();
-//             format!("Value loaded: ")
-//         }
-//         Command::TALK(talk_command) => {
-//             println!("Talking: {}", talk_command.text);
-//             "Success".to_string()
-//         }
-//     }
-// }
-
 #[tokio::main]
 async fn main() {
     let app_state = AppState::init();
@@ -174,9 +140,6 @@ async fn main() {
     loop {
         context = step(&app_state, context).await.unwrap();
 
-        // prompt = handle_message(answer);
-        // prompt = "".to_string();
-        // println!("\n{:?}\n", prompt);
         thread::sleep(Duration::from_secs(2));
     }
 }
