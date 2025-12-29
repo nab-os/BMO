@@ -1,4 +1,9 @@
 use std::{
+    io::{self, BufRead},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, SystemTime},
 };
@@ -15,6 +20,7 @@ use context::Context;
 
 mod commands;
 use commands::*;
+use tokio::{sync::Mutex, task};
 
 #[derive(Serialize, Clone, Debug)]
 pub enum Event {
@@ -55,12 +61,12 @@ impl AppState {
     }
 }
 
-async fn step(app_state: &AppState, context: Context) -> Result<Context, Error> {
+async fn step(app_state: &AppState, context: Arc<Mutex<Context>>) -> Result<(), Error> {
     let now = SystemTime::now();
     let datetime: DateTime<Utc> = now.into();
     println!("\n\n===== New TimeStep: {} =====\n\n", datetime);
 
-    let mut context = context;
+    let mut context = context.lock().await;
     context.history.push(Event::TimeStep(now));
 
     let res = app_state
@@ -92,7 +98,7 @@ async fn step(app_state: &AppState, context: Context) -> Result<Context, Error> 
             if let Some(event) = event {
                 context.history.push(event);
             }
-            Ok(context)
+            Ok(())
         }
         Err(err) => {
             eprintln!("{:?}", err);
@@ -135,11 +141,40 @@ fn clean_output(output: String) -> String {
 async fn main() {
     let app_state = AppState::init();
 
-    let mut context = Context::init();
+    let running_thread = Arc::new(AtomicBool::new(true));
+    let running = Arc::new(AtomicBool::new(true));
+    let r1 = running_thread.clone();
+    let r2 = running.clone();
 
-    loop {
-        context = step(&app_state, context).await.unwrap();
+    ctrlc::set_handler(move || {
+        r1.store(false, Ordering::SeqCst);
+        r2.store(false, Ordering::SeqCst);
+    })
+    .expect("Error setting Ctrl-C handler");
 
-        thread::sleep(Duration::from_secs(2));
+    let context = Arc::new(Mutex::new(Context::init()));
+
+    let ctx = context.clone();
+    let handle = task::spawn(async move {
+        let context = ctx.clone();
+        while running_thread.load(Ordering::SeqCst) {
+            let context = context.clone();
+            step(&app_state, context).await.unwrap();
+        }
+        println!("Closing AI Loop");
+    });
+
+    // let stdin = io::stdin();
+    let lines = io::stdin().lines();
+    let context = context.clone();
+
+    for line in lines {
+        let mut context = context.lock().await;
+        context.history.push(Event::UserMessage(line.unwrap()));
+
+        dbg!(context.history.clone());
     }
+
+    println!("Closing user input loop");
+    handle.await.unwrap();
 }
