@@ -81,7 +81,7 @@ async fn step(app_state: &AppState, context: Context) -> Result<Context, Error> 
                     OutputEvent::THOUGHT(thought) => Some(Event::Thought(thought)),
                     OutputEvent::COMMAND(command) => Some(Event::Action(Action {
                         command: command.clone(),
-                        result: command.execute(),
+                        result: command.execute().await,
                     })),
                 },
                 Err(err) => {
